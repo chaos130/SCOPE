@@ -1,0 +1,43 @@
+# local sub-repo git backups (do not commit)
+**/.git.repo.bak/
+
+# OS / IDE
+.DS_Store
+.idea/
+*.ipynb_checkpoints
+
+# EasyR1 — large files and training artifacts
+EasyR1/checkpoints/
+EasyR1/wandb/
+EasyR1/tensorboard_log/
+EasyR1/outputs/
+EasyR1/**/__pycache__/
+EasyR1/**/*.egg-info/
+EasyR1/.pytest_cache/
+EasyR1/debug-*.log
+
+# Mind2Web — data and local artifacts
+Mind2Web/data/
+Mind2Web/outputs/
+Mind2Web/**/*.pkl
+Mind2Web/src_old/
+Mind2Web/_push*.sh
+Mind2Web/_push*.txt
+Mind2Web/data_inspector.ipynb
+
+# large files / generated artifacts (not version-controlled):
+# model weights, runtime Ray/HF caches, benchmark data, logs, results.
+# only data is ignored; framework code under data/ (adapters/, qwen_vl_compat.py) is kept.
+/models/
+/outputs/
+/logs/
+/results/
+/data/Mind2Web/
+/data/AndroidControl/
+/data/omniact/
+/data/ScreenSpot-Pro/
+
+# generic
+*.pt
+*.pyc
+__pycache__/

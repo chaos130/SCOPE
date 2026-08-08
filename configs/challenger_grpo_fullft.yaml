@@ -1,0 +1,124 @@
+# Challenger full-parameter budget-proposal GRPO.  Defaults target 2x24GB with CPU offload.
+data:
+  dataset_type: challenger
+  rollout_type: trajectory
+  train_files: ""                    # engine sets TRAIN_FILES/VAL_FILES per underlying
+  val_files: ""
+  max_prompt_length: 4096
+  max_response_length: 64
+  rollout_batch_size: 8
+  mini_rollout_batch_size: null
+  val_batch_size: 1
+  shuffle: true
+  seed: 42
+  filter_overlong_prompts: false
+  # Vision underlyings (screenspot_pro / unified) attach full screenshots to
+  # challenger items; clamp to the same pixel window as the screenspot/unified
+  # yamls, or the DataConfig default max_pixels (4194304) yields ~4700 image
+  # tokens on a 2560x1440 screen and overflows max_prompt_length/max_model_len.
+  min_pixels: 262144
+  max_pixels: 1048576
+  dataset_kwargs:
+    data_path: ../data/Mind2Web/data # engine overrides per underlying
+    underlying: mind2web
+    phat_file: null
+    val_mode: monitor
+
+algorithm:
+  adv_estimator: grpo
+  disable_kl: false
+  use_kl_loss: true
+  kl_penalty: low_var_kl
+  kl_coef: 1.0e-3
+  online_filtering: false
+
+worker:
+  actor:
+    # Trajectory rollout expands each task into a VARIABLE step-row count, and the
+    # actor update does data.split(global_batch_size_per_device) which requires equal
+    # division. global_batch_size_per_device = global_batch_size * rollout.n / dp_world,
+    # so global_batch_size MUST be 1 here (per_device = n/dp = 2, and rows are a multiple
+    # of n -> always divisible). global_batch_size>1 crashes with "only support equal split".
+    global_batch_size: 1
+    micro_batch_size_per_device_for_update: 1
+    # experience (old/ref log-probs) batches fine; (rollout_batch_size*n)=32 % 8 == 0.
+    micro_batch_size_per_device_for_experience: 8
+    max_grad_norm: 1.0
+    padding_free: true
+    dynamic_batching: true
+    use_torch_compile: false
+    model:
+      model_path: Qwen/Qwen2.5-VL-3B-Instruct
+      trust_remote_code: true
+      freeze_vision_tower: true
+      enable_gradient_checkpointing: true
+      lora:
+        rank: 0
+        exclude_modules: null
+    optim:
+      lr: 1.0e-6
+      weight_decay: 1.0e-2
+      strategy: adamw_bf16
+      lr_warmup_ratio: 0.0
+    fsdp:
+      enable_full_shard: true
+      enable_cpu_offload: true
+      enable_rank0_init: true
+      use_orig_params: false
+      mp_param_dtype: bf16
+      mp_reduce_dtype: fp32
+      mp_buffer_dtype: fp32
+    offload:
+      offload_params: true
+      offload_optimizer: true
+
+  rollout:
+    n: 8
+    temperature: 1.0
+    top_p: 1.0
+    limit_images: 0
+    gpu_memory_utilization: 0.30
+    max_num_batched_tokens: 4352
+    tensor_parallel_size: 2
+    enforce_eager: false
+    val_override_config:
+      temperature: 0.0
+      top_p: 1.0
+      n: 1
+
+  ref:
+    fsdp:
+      enable_full_shard: true
+      enable_cpu_offload: true
+      enable_rank0_init: true
+    offload:
+      offload_params: true
+      offload_optimizer: true
+
+  reward:
+    reward_function: ../rewards/challenger.py:compute_score
+    reward_function_kwargs:
+      savings_weight: 1.0
+
+trainer:
+  total_epochs: 1
+  max_steps: null
+  project_name: grpo_curriculum
+  experiment_name: challenger_grpo_fullft
+  logger: ["console", "wandb"]
+  nnodes: 1
+  n_gpus_per_node: 2
+  max_try_make_batch: 5
+  val_freq: 10
+  val_before_train: false
+  val_after_train: true
+  val_generations_to_log: 4
+  save_freq: 50
+  save_limit: 3
+  save_model_only: false
+  skip_final_save: false
+  log_rollout_trajectory_json: false
+  rollout_trajectory_json_steps: [1, 10, 50, 100]
+  save_checkpoint_path: null
+  load_checkpoint_path: null
+  find_last_checkpoint: true

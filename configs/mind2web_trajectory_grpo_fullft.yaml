@@ -1,0 +1,121 @@
+# Mind2Web full-parameter trajectory GRPO.  Defaults target 2x24GB with CPU offload.
+data:
+  dataset_type: mind2web_trajectory
+  rollout_type: trajectory
+  train_files: train/*.json
+  val_files: test_task/test_task_0.json
+  max_prompt_length: 4096
+  max_response_length: 256
+  rollout_batch_size: 8
+  mini_rollout_batch_size: null
+  val_batch_size: 1
+  shuffle: true
+  seed: 42
+  filter_overlong_prompts: false
+  dataset_kwargs:
+    data_path: ../data/Mind2Web/data
+    candidate_source: ranked
+    score_file: ../data/Mind2Web/src/scores_all_data.pkl
+    top_k: 50
+    max_candidates: 20
+    previous_k: 5
+    keep_html_brackets: false
+    task_filter: none
+    previous_action_source: gold
+
+algorithm:
+  adv_estimator: grpo
+  disable_kl: false
+  use_kl_loss: true
+  kl_penalty: low_var_kl
+  kl_coef: 1.0e-3
+  online_filtering: false
+
+worker:
+  actor:
+    # Trajectory rollout expands each task into a VARIABLE step-row count, and the
+    # actor update does data.split(global_batch_size_per_device) which requires equal
+    # division. global_batch_size_per_device = global_batch_size * rollout.n / dp_world,
+    # so global_batch_size MUST be 1 here (per_device = n/dp = 2, and rows are a multiple
+    # of n -> always divisible). global_batch_size>1 crashes with "only support equal split".
+    global_batch_size: 1
+    micro_batch_size_per_device_for_update: 1
+    # experience (old/ref log-probs) batches fine; (rollout_batch_size*n)=32 % 8 == 0.
+    micro_batch_size_per_device_for_experience: 8
+    max_grad_norm: 1.0
+    padding_free: true
+    dynamic_batching: true
+    use_torch_compile: false
+    model:
+      model_path: Qwen/Qwen2.5-VL-3B-Instruct
+      trust_remote_code: true
+      freeze_vision_tower: true
+      enable_gradient_checkpointing: true
+      lora:
+        rank: 0
+        exclude_modules: null
+    optim:
+      lr: 1.0e-6
+      weight_decay: 1.0e-2
+      strategy: adamw_bf16
+      lr_warmup_ratio: 0.0
+    fsdp:
+      enable_full_shard: true
+      enable_cpu_offload: true
+      enable_rank0_init: true
+      use_orig_params: false
+      mp_param_dtype: bf16
+      mp_reduce_dtype: fp32
+      mp_buffer_dtype: fp32
+    offload:
+      offload_params: true
+      offload_optimizer: true
+
+  rollout:
+    n: 4
+    temperature: 1.0
+    top_p: 1.0
+    limit_images: 0
+    gpu_memory_utilization: 0.30
+    max_num_batched_tokens: 4352
+    tensor_parallel_size: 2
+    enforce_eager: false
+    val_override_config:
+      temperature: 0.6
+      top_p: 0.95
+      n: 1
+
+  ref:
+    fsdp:
+      enable_full_shard: true
+      enable_cpu_offload: true
+      enable_rank0_init: true
+    offload:
+      offload_params: true
+      offload_optimizer: true
+
+  reward:
+    reward_function: ../rewards/mind2web_trajectory.py:compute_score
+
+trainer:
+  total_epochs: 1
+  max_steps: null
+  project_name: grpo_curriculum
+  experiment_name: mind2web_trajectory_grpo_fullft
+  logger: ["console", "wandb"]
+  nnodes: 1
+  n_gpus_per_node: 2
+  max_try_make_batch: 5
+  val_freq: 10
+  val_before_train: false
+  val_after_train: true
+  val_generations_to_log: 4
+  save_freq: 50
+  save_limit: 3
+  save_model_only: false
+  skip_final_save: false
+  log_rollout_trajectory_json: false
+  rollout_trajectory_json_steps: [1, 10, 50, 100]
+  save_checkpoint_path: null
+  load_checkpoint_path: null
+  find_last_checkpoint: true

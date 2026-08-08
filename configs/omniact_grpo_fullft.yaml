@@ -1,0 +1,110 @@
+# OmniACT single-step PyAutoGUI trajectory GRPO.
+data:
+  dataset_type: omniact
+  rollout_type: trajectory
+  train_files: train.json
+  val_files: val.json
+  max_prompt_length: 4096
+  max_response_length: 512
+  rollout_batch_size: 2
+  mini_rollout_batch_size: null
+  val_batch_size: 1
+  shuffle: true
+  seed: 42
+  filter_overlong_prompts: false
+  dataset_kwargs:
+    data_path: ../data/omniact
+    observation_source: box
+    max_elements: 80
+
+algorithm:
+  adv_estimator: grpo
+  disable_kl: false
+  use_kl_loss: true
+  kl_penalty: low_var_kl
+  kl_coef: 1.0e-3
+  online_filtering: false
+
+worker:
+  actor:
+    global_batch_size: 1  # trajectory rollout: variable step-rows -> update split needs gbs=1 (see fullft script note)
+    micro_batch_size_per_device_for_update: 1
+    micro_batch_size_per_device_for_experience: 1
+    max_grad_norm: 1.0
+    padding_free: true
+    dynamic_batching: true
+    use_torch_compile: false
+    model:
+      model_path: Qwen/Qwen2.5-VL-3B-Instruct
+      trust_remote_code: true
+      freeze_vision_tower: true
+      enable_gradient_checkpointing: true
+      lora:
+        rank: 0
+        exclude_modules: null
+    optim:
+      lr: 1.0e-6
+      weight_decay: 1.0e-2
+      strategy: adamw_bf16
+      lr_warmup_ratio: 0.0
+    fsdp:
+      enable_full_shard: true
+      enable_cpu_offload: true
+      enable_rank0_init: true
+      use_orig_params: false
+      mp_param_dtype: bf16
+      mp_reduce_dtype: fp32
+      mp_buffer_dtype: fp32
+    offload:
+      offload_params: true
+      offload_optimizer: true
+
+  rollout:
+    n: 2
+    temperature: 1.0
+    top_p: 1.0
+    limit_images: 0
+    gpu_memory_utilization: 0.30
+    max_model_len: 4608
+    max_num_batched_tokens: 4608
+    tensor_parallel_size: 2
+    enforce_eager: false
+    val_override_config:
+      temperature: 0.2
+      top_p: 0.95
+      n: 1
+
+  ref:
+    fsdp:
+      enable_full_shard: true
+      enable_cpu_offload: true
+      enable_rank0_init: true
+    offload:
+      offload_params: true
+      offload_optimizer: true
+
+  reward:
+    reward_function: ../rewards/omniact.py:compute_score
+
+trainer:
+  total_epochs: 1
+  max_steps: null
+  project_name: grpo_curriculum
+  experiment_name: omniact_grpo_fullft
+  logger: ["console", "wandb"]
+  nnodes: 1
+  n_gpus_per_node: 2
+  max_try_make_batch: 5
+  val_freq: 10
+  val_before_train: false
+  val_after_train: true
+  val_generations_to_log: 4
+  save_freq: 50
+  save_limit: 3
+  save_model_only: false
+  skip_final_save: false
+  log_rollout_trajectory_json: false
+  rollout_trajectory_json_steps: [1, 10, 50, 100]
+  save_checkpoint_path: null
+  load_checkpoint_path: null
+  find_last_checkpoint: true
