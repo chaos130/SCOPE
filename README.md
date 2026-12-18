@@ -1,6 +1,6 @@
 # SCOPE
 
-Code for the paper **Learning More from Seeing Less: Self-Paced Observation Curricula for GUI Agents**.
+Code for the paper **Learning More from Seeing Less: Self-Paced Observation Curricula for GUI Agents (AAAI 2027 Main Tech )**.
 
 RL training code for GUI agents. Built on [EasyR1](EasyR1/) (a veRL fork), it runs GRPO on **Qwen2.5-VL** so the model can click, type, and otherwise act on screenshots and pages.
 
