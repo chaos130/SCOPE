@@ -4,8 +4,6 @@ Code for the paper **Learning More from Seeing Less: Self-Paced Observation Curr
 
 RL training code for GUI agents. Built on [EasyR1](EasyR1/) (a veRL fork), it runs GRPO on **Qwen2.5-VL** so the model can click, type, and otherwise act on screenshots and pages.
 
-Default backbone: `Qwen2.5-VL-3B-Instruct`. Training uses **trajectory rollout**: each task is a sequence of fixed states, generated step by step, then scored with the matching benchmark reward.
-
 ## Benchmarks
 
 | Name | Setting |
